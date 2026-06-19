@@ -1,35 +1,20 @@
-import { createClient } from '@supabase/supabase-js';
+import { NextResponse } from 'next/server';
+
+import { getAppUrl, getRequiredEnv } from '../../../../src/server/env';
+import { createAdminClient, createUserClient } from '../../../../src/server/supabase';
+
+type PreferenceResponse = {
+  init_point?: string;
+  sandbox_init_point?: string;
+  id?: string;
+  message?: string;
+};
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
-
-type PreferenceResponse = {
-  init_point?: string;
-  sandbox_init_point?: string;
-  id?: string;
-};
-
-function getEnv(name: string) {
-  const value =
-    name === 'EXPO_PUBLIC_SUPABASE_URL'
-      ? process.env.EXPO_PUBLIC_SUPABASE_URL
-      : name === 'EXPO_PUBLIC_SUPABASE_ANON_KEY'
-        ? process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-        : name === 'SUPABASE_SERVICE_ROLE_KEY'
-          ? process.env.SUPABASE_SERVICE_ROLE_KEY
-          : name === 'MERCADOPAGO_ACCESS_TOKEN'
-            ? process.env.MERCADOPAGO_ACCESS_TOKEN
-            : undefined;
-  if (!value) throw new Error(`Falta variable ${name}`);
-  return value;
-}
-
-function getAppUrl() {
-  return (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '');
-}
 
 export function OPTIONS() {
   return new Response(null, { headers: corsHeaders });
@@ -38,20 +23,10 @@ export function OPTIONS() {
 export async function POST(request: Request) {
   try {
     const appUrl = getAppUrl();
-    if (!appUrl || appUrl.includes('localhost')) {
-      throw new Error('Configura APP_URL o NEXT_PUBLIC_APP_URL con un dominio publicado, no localhost.');
-    }
-
-    const supabaseUrl = getEnv('EXPO_PUBLIC_SUPABASE_URL');
-    const anonKey = getEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY');
-    const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
-    const mercadoPagoToken = getEnv('MERCADOPAGO_ACCESS_TOKEN');
+    const mercadoPagoToken = getRequiredEnv('MERCADOPAGO_ACCESS_TOKEN');
     const authHeader = request.headers.get('Authorization') ?? '';
-
-    const userClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-    });
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
+    const userClient = createUserClient(authHeader);
+    const adminClient = createAdminClient();
 
     const { data: authData, error: authError } = await userClient.auth.getUser();
     if (authError || !authData.user) throw new Error('No autorizado');
@@ -128,13 +103,13 @@ export async function POST(request: Request) {
       body: JSON.stringify(preferencePayload),
     });
 
-    const preference = (await preferenceResponse.json()) as PreferenceResponse & { message?: string };
+    const preference = (await preferenceResponse.json()) as PreferenceResponse;
     if (!preferenceResponse.ok) {
       console.error('[mercadopago:create-preference] error', preference);
       throw new Error(preference.message || 'No se pudo crear preferencia de Mercado Pago');
     }
 
-    return Response.json(
+    return NextResponse.json(
       {
         sale_id: sale.id,
         total: Number(sale.total),
@@ -146,7 +121,7 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     console.error('[mercadopago:create-preference]', error);
-    return Response.json(
+    return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Error desconocido' },
       { status: 400, headers: corsHeaders },
     );

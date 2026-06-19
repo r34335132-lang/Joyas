@@ -1,10 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import { NextResponse } from 'next/server';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+import { getRequiredEnv } from '../../../../src/server/env';
+import { createAdminClient } from '../../../../src/server/supabase';
 
 type MercadoPagoPayment = {
   id: number;
@@ -14,20 +11,14 @@ type MercadoPagoPayment = {
   transaction_amount?: number;
   payment_method_id?: string;
   date_approved?: string;
+  message?: string;
 };
 
-function getEnv(name: string) {
-  const value =
-    name === 'EXPO_PUBLIC_SUPABASE_URL'
-      ? process.env.EXPO_PUBLIC_SUPABASE_URL
-      : name === 'SUPABASE_SERVICE_ROLE_KEY'
-        ? process.env.SUPABASE_SERVICE_ROLE_KEY
-        : name === 'MERCADOPAGO_ACCESS_TOKEN'
-          ? process.env.MERCADOPAGO_ACCESS_TOKEN
-          : undefined;
-  if (!value) throw new Error(`Falta variable ${name}`);
-  return value;
-}
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
 
 function mapStatus(status: string) {
   if (status === 'approved') return 'paid';
@@ -51,30 +42,26 @@ export async function POST(request: Request) {
     console.log('[mercadopago:webhook] received', { paymentId, topic, body });
 
     if (!paymentId || !String(topic).includes('payment')) {
-      return Response.json({ ok: true, ignored: true }, { headers: corsHeaders });
+      return NextResponse.json({ ok: true, ignored: true }, { headers: corsHeaders });
     }
 
-    const mercadoPagoToken = getEnv('MERCADOPAGO_ACCESS_TOKEN');
-    const supabaseUrl = getEnv('EXPO_PUBLIC_SUPABASE_URL');
-    const serviceRoleKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
-    const adminClient = createClient(supabaseUrl, serviceRoleKey);
-
     const paymentResponse = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-      headers: { Authorization: `Bearer ${mercadoPagoToken}` },
+      headers: { Authorization: `Bearer ${getRequiredEnv('MERCADOPAGO_ACCESS_TOKEN')}` },
     });
-    const payment = (await paymentResponse.json()) as MercadoPagoPayment & { message?: string };
+    const payment = (await paymentResponse.json()) as MercadoPagoPayment;
 
     if (!paymentResponse.ok) {
       console.error('[mercadopago:webhook] payment fetch failed', payment);
-      return Response.json({ ok: true, error: payment.message || 'payment_fetch_failed' }, { headers: corsHeaders });
+      return NextResponse.json({ ok: true, error: payment.message || 'payment_fetch_failed' }, { headers: corsHeaders });
     }
 
     const saleId = payment.external_reference;
     if (!saleId) {
       console.error('[mercadopago:webhook] missing external_reference', payment);
-      return Response.json({ ok: true, error: 'missing_external_reference' }, { headers: corsHeaders });
+      return NextResponse.json({ ok: true, error: 'missing_external_reference' }, { headers: corsHeaders });
     }
 
+    const adminClient = createAdminClient();
     const nextStatus = mapStatus(payment.status);
     const { data: sale, error: saleError } = await adminClient
       .from('sales')
@@ -84,7 +71,7 @@ export async function POST(request: Request) {
 
     if (saleError || !sale) {
       console.error('[mercadopago:webhook] sale not found', { saleId, saleError });
-      return Response.json({ ok: true, error: 'sale_not_found' }, { headers: corsHeaders });
+      return NextResponse.json({ ok: true, error: 'sale_not_found' }, { headers: corsHeaders });
     }
 
     const shouldRestoreStock = ['rejected', 'cancelled'].includes(nextStatus) && !['rejected', 'cancelled', 'refunded'].includes(sale.status);
@@ -103,7 +90,9 @@ export async function POST(request: Request) {
           .select('stock_quantity')
           .eq('id', item.product_id)
           .single();
+
         if (productError || !product) throw productError ?? new Error('Producto no encontrado');
+
         const previousStock = Number(product.stock_quantity ?? 0);
         const newStock = previousStock + Number(item.quantity);
         await adminClient.from('products').update({ stock_quantity: newStock }).eq('id', item.product_id);
@@ -152,10 +141,10 @@ export async function POST(request: Request) {
     if (paymentUpsertError) throw paymentUpsertError;
 
     console.log('[mercadopago:webhook] updated sale', { saleId, paymentId, nextStatus });
-    return Response.json({ ok: true, sale_id: saleId, status: nextStatus }, { headers: corsHeaders });
+    return NextResponse.json({ ok: true, sale_id: saleId, status: nextStatus }, { headers: corsHeaders });
   } catch (error) {
     console.error('[mercadopago:webhook] error', error);
-    return Response.json(
+    return NextResponse.json(
       { ok: true, error: error instanceof Error ? error.message : 'Error desconocido' },
       { headers: corsHeaders },
     );
