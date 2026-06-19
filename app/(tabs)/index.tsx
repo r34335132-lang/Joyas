@@ -1,117 +1,130 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect } from 'react';
+import { ScrollView, Text, View } from 'react-native';
 
-import { KpiCard, MiniBarChart, SaleCard } from '@/src/components/cards';
-import { Card, EmptyState, Header, LoadingState, Screen, SectionTitle } from '@/src/components/ui';
+import { Card, ScreenHeader, SectionTitle } from '@/src/components/ui';
 import { colors, formatMoney, radii } from '@/src/constants/theme';
-import { useAuth } from '@/src/contexts/AuthContext';
-import { useAsyncData } from '@/src/hooks/useAsyncData';
-import { getReportData } from '@/src/services/reports';
+import { useAuth } from '@/src/contexts/auth-context';
+import { useJewelryStore } from '@/src/store/jewelry-store';
+import { movementLabels } from '@/src/types/jewelry';
 
-const quickActions = [
-  { label: 'Nueva venta', icon: 'bag-add-outline', route: '/sale/new' },
-  { label: 'Producto', icon: 'diamond-outline', route: '/product/new', admin: true },
-  { label: 'Movimientos', icon: 'swap-vertical-outline', route: '/movements' },
-  { label: 'Usuarios', icon: 'people-outline', route: '/users', admin: true },
-] as const;
+const isToday = (date: string) => new Date(date).toDateString() === new Date().toDateString();
 
 export default function DashboardScreen() {
-  const { profile } = useAuth();
-  const isAdmin = profile?.role === 'admin';
-  const { data, loading, error } = useAsyncData(
-    () => getReportData(isAdmin ? undefined : profile?.id),
-    [isAdmin, profile?.id],
-  );
+  const products = useJewelryStore((state) => state.products);
+  const sales = useJewelryStore((state) => state.sales);
+  const movements = useJewelryStore((state) => state.movements);
+  const selectedBranchId = useJewelryStore((state) => state.selectedBranchId);
+  const loadBranches = useJewelryStore((state) => state.loadBranches);
+  const loadData = useJewelryStore((state) => state.loadData);
+  const { isAdmin, profile, branch } = useAuth();
 
-  if (loading) return <Screen><LoadingState label="Calculando tus indicadores..." /></Screen>;
+  useEffect(() => {
+    loadBranches(isAdmin, profile?.branch_id ?? null).catch(() => {});
+  }, [isAdmin, loadBranches, profile?.branch_id]);
 
-  const summary = data?.summary;
-  const sales = data?.sales ?? [];
-  const chartData = Array.from({ length: 7 }, (_, index) => {
+  useEffect(() => {
+    loadData(selectedBranchId ?? profile?.branch_id ?? null, isAdmin, profile?.id ?? null).catch(() => {});
+  }, [isAdmin, loadData, profile?.branch_id, profile?.id, selectedBranchId]);
+
+  const todaySales = sales.filter((sale) => isToday(sale.createdAt));
+  const todayTotal = todaySales.reduce((sum, sale) => sum + sale.total, 0);
+  const inventoryValue = products.reduce((sum, item) => sum + item.stock * item.price, 0);
+  const lowStock = products.filter((item) => item.active && item.stock <= item.minStock);
+  const chartDays = Array.from({ length: 5 }, (_, index) => {
     const date = new Date();
-    date.setDate(date.getDate() - (6 - index));
-    const value = sales
-      .filter((sale) => new Date(sale.created_at).toDateString() === date.toDateString())
-      .reduce((sum, sale) => sum + Number(sale.total), 0);
-    return { label: date.toLocaleDateString('es-MX', { weekday: 'short' }).slice(0, 2), value };
+    date.setDate(date.getDate() - (4 - index));
+    const value = sales.filter((sale) => new Date(sale.createdAt).toDateString() === date.toDateString()).reduce((sum, sale) => sum + sale.total, 0);
+    return { date, value };
   });
+  const maxDay = Math.max(...chartDays.map((day) => day.value), 1);
 
   return (
-    <Screen>
-      <Header
-        title={`Hola, ${profile?.full_name?.split(' ')[0] || 'equipo'}`}
-        subtitle={isAdmin ? 'Mira cómo está brillando tu negocio.' : 'Listo para una gran jornada de ventas.'}
-        action={
-          <Pressable onPress={() => router.push('/profile')} style={styles.avatar}>
-            <Text style={styles.avatarText}>{profile?.full_name?.slice(0, 2).toUpperCase() || 'BD'}</Text>
-          </Pressable>
-        }
-      />
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ gap: 18, padding: 18, paddingBottom: 100 }}>
+      <ScreenHeader title={isAdmin ? 'Panel admin' : 'Panel vendedor'} subtitle={`Sucursal: ${branch?.name ?? 'Selecciona una sucursal'}`} />
 
-      {error ? (
-        <EmptyState icon="cloud-offline-outline" title="No pudimos cargar el dashboard" message="Revisa tu conexión y la configuración de Supabase." />
-      ) : (
-        <>
-          <View style={styles.kpiGrid}>
-            <KpiCard label="VENTAS HOY" value={formatMoney(summary?.today)} icon="sparkles-outline" />
-            <KpiCard label={isAdmin ? 'VENTAS DEL MES' : 'MIS VENTAS'} value={formatMoney(isAdmin ? summary?.month : summary?.today)} icon="trending-up-outline" tone="dark" />
-            <KpiCard label="PRODUCTOS VENDIDOS" value={String(summary?.productsSold ?? 0)} icon="bag-check-outline" tone="success" />
-            <KpiCard label="STOCK BAJO" value={String(summary?.lowStock ?? 0)} icon="alert-circle-outline" tone="gold" />
+      <LinearGradient
+        colors={[colors.ink, '#342916', colors.goldDark]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ borderRadius: radii.xl, borderCurve: 'continuous', gap: 18, overflow: 'hidden', padding: 20 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <Text selectable style={{ color: colors.goldBright, fontSize: 12, fontWeight: '900', textTransform: 'uppercase' }}>{isAdmin ? 'Ventas del dia' : 'Piezas del dia'}</Text>
+            <Text selectable style={{ color: colors.white, fontSize: 35, fontWeight: '900', marginTop: 6 }}>{isAdmin ? formatMoney(todayTotal) : String(todaySales.reduce((sum, sale) => sum + sale.quantity, 0))}</Text>
           </View>
+          <View style={{ alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: 20, height: 58, justifyContent: 'center', width: 58 }}>
+            <Ionicons name="sparkles" size={28} color={colors.goldBright} />
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <Metric label="Piezas vendidas" value={String(todaySales.reduce((sum, sale) => sum + sale.quantity, 0))} />
+          <Metric label={isAdmin ? 'Inventario' : 'Productos'} value={isAdmin ? formatMoney(inventoryValue) : String(products.length)} />
+        </View>
+      </LinearGradient>
 
-          <SectionTitle title="Accesos rápidos" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.actions}>
-            {quickActions.filter((action) => !('admin' in action) || isAdmin).map((action) => (
-              <Pressable key={action.label} onPress={() => router.push(action.route as any)} style={styles.action}>
-                <View style={styles.actionIcon}>
-                  <Ionicons name={action.icon} size={24} color={colors.goldDark} />
-                </View>
-                <Text style={styles.actionLabel}>{action.label}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Kpi title="Productos activos" value={String(products.filter((item) => item.active).length)} icon="diamond-outline" />
+        <Kpi title="Stock bajo" value={String(lowStock.length)} icon="alert-circle-outline" tone="warning" />
+        <Kpi title={isAdmin ? 'Ventas totales' : 'Mis ventas'} value={String(sales.length)} icon="receipt-outline" />
+        <Kpi title="Movimientos" value={String(movements.length)} icon="swap-vertical-outline" />
+      </View>
 
-          <SectionTitle title="Ritmo de ventas" action="Ver reportes" onAction={() => router.push('/(tabs)/reports')} />
-          <MiniBarChart data={chartData} />
-
-          {isAdmin ? (
-            <View style={styles.summaryRow}>
-              <Card style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>GANANCIA ESTIMADA</Text>
-                <Text style={styles.summaryValue}>{formatMoney(summary?.profit)}</Text>
-                <Text style={styles.summaryHint}>Sobre ventas registradas</Text>
-              </Card>
-              <Card style={styles.summaryCard}>
-                <Text style={styles.summaryLabel}>INVENTARIO</Text>
-                <Text style={styles.summaryValue}>{formatMoney(summary?.inventoryValue)}</Text>
-                <Text style={styles.summaryHint}>Valorizado a costo</Text>
-              </Card>
+      <SectionTitle title="Ritmo reciente" />
+      <Card>
+        <View style={{ alignItems: 'flex-end', flexDirection: 'row', gap: 10, height: 120 }}>
+          {chartDays.map((day) => (
+            <View key={day.date.toISOString()} style={{ alignItems: 'center', flex: 1, gap: 8 }}>
+              <View style={{ backgroundColor: colors.gold, borderRadius: 8, height: Math.max(12, (day.value / maxDay) * 92), width: '100%' }} />
+              <Text selectable style={{ color: colors.muted, fontSize: 11, fontWeight: '800' }}>{day.date.toLocaleDateString('es-MX', { weekday: 'short' }).slice(0, 3)}</Text>
             </View>
-          ) : null}
-
-          <SectionTitle title="Últimas ventas" action="Ver todas" onAction={() => router.push('/(tabs)/sell')} />
-          {sales.slice(0, 5).map((sale) => (
-            <SaleCard key={sale.id} sale={sale} onPress={() => router.push(`/sale/${sale.id}`)} />
           ))}
-          {!sales.length ? <EmptyState title="Aún no hay ventas" message="Tu primera venta aparecerá aquí con todos sus detalles." /> : null}
-        </>
-      )}
-    </Screen>
+        </View>
+      </Card>
+
+      <SectionTitle title="Productos con bajo stock" />
+      {lowStock.slice(0, 3).map((item) => (
+        <Card key={item.id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text selectable style={{ color: colors.ink, fontSize: 16, fontWeight: '900' }}>{item.name}</Text>
+            <Text selectable style={{ color: colors.muted, fontSize: 13 }}>{item.sku}</Text>
+          </View>
+          <Text selectable style={{ color: colors.danger, fontSize: 18, fontVariant: ['tabular-nums'], fontWeight: '900' }}>{item.stock}</Text>
+        </Card>
+      ))}
+
+      <SectionTitle title="Ultimos movimientos" />
+      {movements.slice(0, 5).map((movement) => (
+        <Card key={movement.id} style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={{ alignItems: 'center', backgroundColor: colors.warningSoft, borderRadius: 16, height: 42, justifyContent: 'center', width: 42 }}>
+            <Ionicons name="swap-vertical" color={colors.goldDark} size={20} />
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text selectable style={{ color: colors.ink, fontSize: 15, fontWeight: '900' }}>{movement.productName}</Text>
+            <Text selectable style={{ color: colors.muted, fontSize: 12 }}>{movementLabels[movement.type]} - {movement.quantity} pieza(s)</Text>
+          </View>
+        </Card>
+      ))}
+    </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  avatar: { width: 48, height: 48, borderRadius: 18, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: colors.goldBright, fontWeight: '900' },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  actions: { gap: 11, paddingBottom: 4 },
-  action: { width: 94, backgroundColor: colors.white, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.line, alignItems: 'center', padding: 13, gap: 9 },
-  actionIcon: { width: 48, height: 48, borderRadius: 17, backgroundColor: colors.warningSoft, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { color: colors.ink, fontSize: 11, fontWeight: '800', textAlign: 'center' },
-  summaryRow: { flexDirection: 'row', gap: 12 },
-  summaryCard: { flex: 1, padding: 15 },
-  summaryLabel: { color: colors.goldDark, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  summaryValue: { color: colors.ink, fontSize: 18, fontWeight: '900', marginTop: 7 },
-  summaryHint: { color: colors.muted, fontSize: 9, marginTop: 4 },
-});
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', borderRadius: radii.lg, flex: 1, gap: 4, padding: 12 }}>
+      <Text selectable style={{ color: colors.beige, fontSize: 11, fontWeight: '800' }}>{label}</Text>
+      <Text selectable style={{ color: colors.white, fontSize: 18, fontWeight: '900' }}>{value}</Text>
+    </View>
+  );
+}
+
+function Kpi({ title, value, icon, tone = 'gold' }: { title: string; value: string; icon: keyof typeof Ionicons.glyphMap; tone?: 'gold' | 'warning' }) {
+  return (
+    <Card style={{ flexBasis: '48%', flexGrow: 1, gap: 8 }}>
+      <Ionicons name={icon} color={tone === 'warning' ? colors.danger : colors.goldDark} size={22} />
+      <Text selectable style={{ color: colors.ink, fontSize: 24, fontVariant: ['tabular-nums'], fontWeight: '900' }}>{value}</Text>
+      <Text selectable style={{ color: colors.muted, fontSize: 12, fontWeight: '800' }}>{title}</Text>
+    </Card>
+  );
+}

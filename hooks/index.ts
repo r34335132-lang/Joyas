@@ -1,1 +1,1 @@
-export * from '@/src/hooks/useAsyncData';
+export {};

@@ -1,39 +1,42 @@
-export type UserRole = 'admin' | 'seller';
-export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'mercado_pago' | 'mixed';
-export type PaymentStatus = 'paid' | 'pending' | 'cancelled' | 'refunded';
-export type StockMovementType =
-  | 'entry'
-  | 'exit'
-  | 'manual_adjustment'
-  | 'return'
-  | 'damaged'
-  | 'sold'
-  | 'sale_cancelled'
-  | 'correction';
+import { JewelryCategory, MovementType, PaymentMethod } from '@/src/types/jewelry';
 
-export interface Profile {
+export type Role = 'admin' | 'seller';
+
+export type Branch = {
   id: string;
-  full_name: string;
-  email: string | null;
-  role: UserRole;
+  name: string;
+  address: string | null;
   phone: string | null;
-  avatar_url: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface Product {
+export type Profile = {
   id: string;
+  full_name: string;
+  email: string | null;
+  role: Role;
+  phone: string | null;
+  avatar_url: string | null;
+  is_active: boolean;
+  branch_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProductRow = {
+  id: string;
+  branch_id: string | null;
   name: string;
   description: string | null;
   sku: string | null;
   barcode: string | null;
-  category: string | null;
+  category: JewelryCategory | null;
   material: string | null;
   product_type: string | null;
-  purchase_price: number;
-  sale_price: number;
+  purchase_price: number | string;
+  sale_price: number | string;
   stock_quantity: number;
   min_stock_level: number;
   supplier: string | null;
@@ -41,64 +44,51 @@ export interface Product {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
-export interface Sale {
+export type SaleRow = {
   id: string;
   user_id: string;
+  branch_id: string | null;
   customer_name: string | null;
-  subtotal: number;
-  discount: number;
-  total: number;
-  payment_method: PaymentMethod;
-  payment_status: PaymentStatus;
-  mercado_pago_payment_id: string | null;
-  mercado_pago_status: string | null;
-  status: PaymentStatus;
+  subtotal: number | string;
+  discount: number | string;
+  total: number | string;
+  payment_method: 'cash' | 'card' | 'transfer' | 'mercado_pago' | 'mixed';
+  payment_status: 'paid' | 'pending' | 'rejected' | 'cancelled' | 'refunded';
+  status: 'paid' | 'pending' | 'rejected' | 'cancelled' | 'refunded';
   created_at: string;
   updated_at: string;
-  seller?: Pick<Profile, 'full_name'> | null;
-  sale_items?: SaleItem[];
-}
+};
 
-export interface SaleItem {
-  id: string;
-  sale_id: string;
-  product_id: string;
-  quantity: number;
-  unit_price: number;
-  subtotal: number;
-  created_at: string;
-  product?: Pick<Product, 'name' | 'sku' | 'image_url'> | null;
-}
-
-export interface StockMovement {
+export type StockMovementRow = {
   id: string;
   product_id: string;
   user_id: string;
+  branch_id: string | null;
   sale_id: string | null;
-  movement_type: StockMovementType;
+  movement_type: 'entry' | 'exit' | 'manual_adjustment' | 'return' | 'damaged' | 'sold' | 'sale_cancelled' | 'correction';
   quantity: number;
   previous_stock: number;
   new_stock: number;
   reason: string | null;
   created_at: string;
-  product?: Pick<Product, 'name' | 'sku'> | null;
-  user?: Pick<Profile, 'full_name'> | null;
-}
+  product?: { name: string | null; sku: string | null } | null;
+};
 
-export interface CartItem {
-  product: Product;
-  quantity: number;
-}
+export const appPaymentToDb: Record<PaymentMethod, SaleRow['payment_method']> = {
+  efectivo: 'cash',
+  transferencia: 'transfer',
+  mercado_pago: 'mercado_pago',
+};
 
-export interface ReportSummary {
-  today: number;
-  week: number;
-  month: number;
-  profit: number;
-  inventoryValue: number;
-  lowStock: number;
-  productsSold: number;
-  salesCount: number;
-}
+export const dbMovementToApp: Record<StockMovementRow['movement_type'], MovementType> = {
+  entry: 'entrada',
+  exit: 'salida',
+  manual_adjustment: 'ajuste',
+  return: 'entrada',
+  damaged: 'salida',
+  sold: 'venta',
+  sale_cancelled: 'entrada',
+  correction: 'ajuste',
+};

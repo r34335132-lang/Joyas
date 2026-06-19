@@ -1,34 +1,43 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs } from 'expo-router';
+import { Redirect, Tabs } from 'expo-router';
 
 import { colors, shadows } from '@/src/constants/theme';
+import { useAuth } from '@/src/contexts/auth-context';
 
-const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
-  index: 'grid-outline',
-  inventory: 'diamond-outline',
-  sell: 'bag-handle-outline',
-  reports: 'bar-chart-outline',
-  more: 'menu-outline',
+const tabBarStyle = {
+  height: 76,
+  paddingTop: 8,
+  backgroundColor: colors.white,
+  borderTopWidth: 0,
+  ...shadows.floating,
 };
 
+const tabBarLabelStyle = { fontSize: 10, fontWeight: '800' as const };
+
+function TabIcon({ name, color }: { name: keyof typeof Ionicons.glyphMap; color: string }) {
+  return <Ionicons name={name} size={23} color={color} />;
+}
+
 export default function TabLayout() {
+  const { session, loading } = useAuth();
+
+  if (loading) return null;
+  if (!session) return <Redirect href="/(auth)/login" />;
+
   return (
     <Tabs
-      screenOptions={({ route }) => ({
+      screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.goldDark,
         tabBarInactiveTintColor: '#96928A',
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '800', marginBottom: 5 },
-        tabBarStyle: { height: 76, paddingTop: 8, backgroundColor: colors.white, borderTopWidth: 0, ...shadows.floating },
-        tabBarIcon: ({ color, focused }) => (
-          <Ionicons name={focused ? icons[route.name].replace('-outline', '') as any : icons[route.name]} size={23} color={color} />
-        ),
-      })}>
-      <Tabs.Screen name="index" options={{ title: 'Inicio' }} />
-      <Tabs.Screen name="inventory" options={{ title: 'Inventario' }} />
-      <Tabs.Screen name="sell" options={{ title: 'Vender' }} />
-      <Tabs.Screen name="reports" options={{ title: 'Reportes' }} />
-      <Tabs.Screen name="more" options={{ title: 'Más' }} />
+        tabBarLabelStyle,
+        tabBarStyle,
+      }}>
+      <Tabs.Screen name="index" options={{ title: 'Inicio', tabBarIcon: ({ color }) => <TabIcon name="grid-outline" color={color} /> }} />
+      <Tabs.Screen name="inventory" options={{ title: 'Inventario', tabBarIcon: ({ color }) => <TabIcon name="diamond-outline" color={color} /> }} />
+      <Tabs.Screen name="sell" options={{ title: 'Vender', tabBarIcon: ({ color }) => <TabIcon name="bag-handle-outline" color={color} /> }} />
+      <Tabs.Screen name="movements" options={{ title: 'Movimientos', tabBarIcon: ({ color }) => <TabIcon name="swap-vertical-outline" color={color} /> }} />
+      <Tabs.Screen name="more" options={{ title: 'Mas', tabBarIcon: ({ color }) => <TabIcon name="menu-outline" color={color} /> }} />
     </Tabs>
   );
 }

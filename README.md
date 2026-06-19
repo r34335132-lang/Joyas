@@ -1,71 +1,60 @@
 # BD Buenísimo Joyería & Accesorios
 
-App móvil interna para inventario, ventas, cobros, tickets, movimientos de stock, usuarios y reportes. Construida con Expo Router, React Native, TypeScript y Supabase.
+App móvil de joyería hecha con Expo, React Native y TypeScript para controlar inventario, movimientos de stock y ventas de BD Buenísimo Joyería & Accesorios.
 
-## Funcionalidad incluida
+## Funciones
 
-- Autenticación persistente con perfiles `admin` y `seller`.
-- Dashboard visual con KPIs, ventas recientes y gráficas.
-- Catálogo de inventario, búsqueda, filtros, alta, edición, activación y fotografía.
-- Detalle de producto con costos restringidos al admin y trazabilidad.
-- Ajustes de stock auditados.
-- Carrito, descuentos, cinco métodos de pago y venta transaccional.
-- Ticket digital imprimible y compartible como PDF.
-- Historial y cancelación de ventas con devolución automática de stock.
-- Reportes de ventas, utilidad, métodos de pago e inventario valorizado.
-- Gestión de usuarios mediante Edge Function, sin cerrar la sesión del admin.
-- Preparación de Checkout Pro y webhook de Mercado Pago.
-
-## Configuración
-
-1. Instala dependencias:
-
-```bash
-npm install
-```
-
-2. Copia `.env.example` a `.env` y agrega URL y anon key de Supabase.
-
-3. Ejecuta `supabase/schema.sql` en el SQL Editor de tu proyecto.
-
-4. Crea el primer usuario desde Supabase Authentication y conviértelo en admin:
-
-```sql
-update public.profiles set role = 'admin' where email = 'tu-correo@ejemplo.com';
-```
-
-5. Despliega las funciones:
-
-```bash
-supabase functions deploy create-staff-user
-supabase functions deploy create-mercado-pago-preference
-supabase functions deploy mercado-pago-webhook --no-verify-jwt
-```
-
-6. Configura secretos de servidor:
-
-```bash
-supabase secrets set MERCADO_PAGO_ACCESS_TOKEN=APP_USR_xxx
-supabase secrets set APP_PUBLIC_URL=https://tu-dominio.com
-```
-
-`MERCADO_PAGO_ACCESS_TOKEN` nunca debe agregarse al `.env` de Expo porque ese archivo se empaca en el cliente.
+- Dashboard admin con ventas del dia, total vendido, stock bajo, ultimos movimientos y grafica visual.
+- Inventario con alta, edicion, desactivacion, stock, precio, categoria y foto de producto.
+- Movimientos de entrada, salida, venta y ajuste manual con historial por producto.
+- Ventas con seleccion de producto, cantidad, metodo de pago, total y descuento automatico de stock.
+- Datos locales persistentes con `AsyncStorage` y store preparado para reemplazarse por Supabase despues.
 
 ## Ejecutar
 
 ```bash
-npm start
-npm run android
-npm run web
+npm install
+npx expo start
 ```
 
-## Validación
+## Mercado Pago Checkout Pro
+
+Para producción no uses localhost. Configura un dominio publicado en:
+
+```bash
+EXPO_PUBLIC_APP_URL=https://TU-DOMINIO.com
+APP_URL=https://TU-DOMINIO.com
+MERCADOPAGO_ACCESS_TOKEN=APP_USR_xxx
+SUPABASE_SERVICE_ROLE_KEY=tu-service-role-key
+```
+
+Corre en Supabase:
+
+```sql
+-- supabase/add-branches.sql
+-- supabase/fix-admin-profile-updates.sql
+-- supabase/mercado-pago-checkout.sql
+```
+
+Rutas creadas:
+
+- `POST /api/mercadopago/create-preference`
+- `POST /api/mercadopago/webhook`
+- `/pago/exitoso`
+- `/pago/error`
+- `/pago/pendiente`
+
+## Scripts utiles
 
 ```bash
 npm run typecheck
 npm run lint
 ```
 
-## Notas de Mercado Pago
+## Estructura principal
 
-La app crea primero una venta `pending`, invoca una Edge Function para generar la preferencia y abre Checkout Pro. El webhook consulta el pago directamente a Mercado Pago y actualiza `payments` y `sales`. Para producción conviene agregar validación de la firma `x-signature` y definir URLs públicas reales de retorno.
+- `app/(tabs)/`: pantallas moviles con navegacion inferior.
+- `src/store/jewelry-store.ts`: estado local, persistencia y reglas de stock.
+- `src/types/jewelry.ts`: entidades de productos, ventas y movimientos.
+- `src/data/mock-jewelry.ts`: datos demo iniciales.
+- `src/components/`: UI compartida y formulario de producto.

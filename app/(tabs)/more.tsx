@@ -1,72 +1,123 @@
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, ScrollView, Text, TextInput, View } from 'react-native';
 
-import { BrandMark, Card, Header, Screen } from '@/src/components/ui';
-import { colors } from '@/src/constants/theme';
-import { useAuth } from '@/src/contexts/AuthContext';
-import { getErrorMessage } from '@/src/lib/errors';
-
-const entries = [
-  { title: 'Movimientos de stock', subtitle: 'Entradas, salidas y ajustes', icon: 'swap-vertical-outline', route: '/movements' },
-  { title: 'Usuarios', subtitle: 'Equipo, roles y vendedores', icon: 'people-outline', route: '/users', admin: true },
-  { title: 'Mi perfil', subtitle: 'Datos de tu cuenta', icon: 'person-outline', route: '/profile' },
-  { title: 'Configuración', subtitle: 'Preferencias e integraciones', icon: 'settings-outline', route: '/settings' },
-] as const;
+import { Card, IconButton, ScreenHeader, SectionTitle } from '@/src/components/ui';
+import { colors, radii } from '@/src/constants/theme';
+import { useAuth } from '@/src/contexts/auth-context';
+import { useJewelryStore } from '@/src/store/jewelry-store';
 
 export default function MoreScreen() {
-  const { profile, signOut } = useAuth();
-  const logout = () => Alert.alert('Cerrar sesión', '¿Quieres salir de BD Buenísimo?', [
-    { text: 'Cancelar', style: 'cancel' },
-    { text: 'Salir', style: 'destructive', onPress: () => signOut().catch((error) => Alert.alert('Error', getErrorMessage(error))) },
-  ]);
+  const branches = useJewelryStore((state) => state.branches);
+  const selectedBranchId = useJewelryStore((state) => state.selectedBranchId);
+  const setSelectedBranchId = useJewelryStore((state) => state.setSelectedBranchId);
+  const addBranch = useJewelryStore((state) => state.addBranch);
+  const createStaffUser = useJewelryStore((state) => state.createStaffUser);
+  const loadBranches = useJewelryStore((state) => state.loadBranches);
+  const { profile, branch, isAdmin, signOut } = useAuth();
+  const [name, setName] = useState('');
+  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [staffName, setStaffName] = useState('');
+  const [staffEmail, setStaffEmail] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
+  const [staffPhone, setStaffPhone] = useState('');
+  const [staffRole, setStaffRole] = useState<'admin' | 'seller'>('seller');
+  const [staffBranchId, setStaffBranchId] = useState<string | null>(selectedBranchId);
+
+  const createBranch = async () => {
+    if (!name.trim()) {
+      Alert.alert('Falta nombre', 'Agrega el nombre de la sucursal.');
+      return;
+    }
+    try {
+      await addBranch(name, address, phone);
+      await loadBranches(isAdmin, profile?.branch_id ?? null);
+      setName('');
+      setAddress('');
+      setPhone('');
+    } catch (error) {
+      Alert.alert('No se pudo crear', error instanceof Error ? error.message : 'Revisa permisos de Supabase.');
+    }
+  };
+
+  const createUser = async () => {
+    if (!staffName.trim() || !staffEmail.trim() || !staffPassword) {
+      Alert.alert('Faltan datos', 'Nombre, correo y contrasena son obligatorios.');
+      return;
+    }
+    if (staffRole === 'seller' && !staffBranchId) {
+      Alert.alert('Falta sucursal', 'Asigna una sucursal al vendedor.');
+      return;
+    }
+    try {
+      await createStaffUser({
+        fullName: staffName,
+        email: staffEmail,
+        password: staffPassword,
+        role: staffRole,
+        phone: staffPhone,
+        branchId: staffRole === 'admin' ? null : staffBranchId,
+      });
+      setStaffName('');
+      setStaffEmail('');
+      setStaffPassword('');
+      setStaffPhone('');
+      Alert.alert('Perfil creado', 'El usuario ya puede iniciar sesion.');
+    } catch (error) {
+      Alert.alert('No se pudo crear', error instanceof Error ? error.message : 'Revisa la Edge Function.');
+    }
+  };
 
   return (
-    <Screen>
-      <Header title="Más" subtitle="Tu espacio de administración" />
-      <Card style={styles.profile}>
-        <View style={styles.avatar}><Text style={styles.avatarText}>{profile?.full_name?.slice(0, 2).toUpperCase()}</Text></View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{profile?.full_name}</Text>
-          <Text style={styles.role}>{profile?.role === 'admin' ? 'ADMINISTRADOR' : 'VENDEDOR'}</Text>
-        </View>
-        <Ionicons name="shield-checkmark-outline" size={25} color={colors.goldDark} />
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ gap: 18, padding: 18, paddingBottom: 100 }}>
+      <ScreenHeader title="Operacion" subtitle={`${profile?.full_name ?? 'Usuario'} - ${isAdmin ? 'Admin' : 'Vendedor'} - ${branch?.name ?? 'Sin sucursal'}`} />
+      {isAdmin ? (
+        <Card style={{ gap: 12 }}>
+          <SectionTitle title="Sucursales" />
+          {branches.map((item) => (
+            <IconButton key={item.id} icon="business-outline" label={item.name} onPress={() => setSelectedBranchId(item.id)} tone={item.id === selectedBranchId ? 'gold' : 'light'} />
+          ))}
+          <TextInput placeholder="Nueva sucursal" value={name} onChangeText={setName} placeholderTextColor="#A59B8A" style={{ backgroundColor: colors.soft, borderColor: colors.line, borderRadius: radii.md, borderWidth: 1, color: colors.ink, minHeight: 48, paddingHorizontal: 14 }} />
+          <TextInput placeholder="Direccion" value={address} onChangeText={setAddress} placeholderTextColor="#A59B8A" style={{ backgroundColor: colors.soft, borderColor: colors.line, borderRadius: radii.md, borderWidth: 1, color: colors.ink, minHeight: 48, paddingHorizontal: 14 }} />
+          <TextInput placeholder="Telefono" value={phone} onChangeText={setPhone} placeholderTextColor="#A59B8A" style={{ backgroundColor: colors.soft, borderColor: colors.line, borderRadius: radii.md, borderWidth: 1, color: colors.ink, minHeight: 48, paddingHorizontal: 14 }} />
+          <IconButton icon="add-circle-outline" label="Crear sucursal" onPress={createBranch} tone="dark" />
+        </Card>
+      ) : null}
+      {isAdmin ? (
+        <Card style={{ gap: 12 }}>
+          <SectionTitle title="Crear perfil" />
+          <TextInput placeholder="Nombre completo" value={staffName} onChangeText={setStaffName} placeholderTextColor="#A59B8A" style={{ backgroundColor: colors.soft, borderColor: colors.line, borderRadius: radii.md, borderWidth: 1, color: colors.ink, minHeight: 48, paddingHorizontal: 14 }} />
+          <TextInput autoCapitalize="none" keyboardType="email-address" placeholder="Correo" value={staffEmail} onChangeText={setStaffEmail} placeholderTextColor="#A59B8A" style={{ backgroundColor: colors.soft, borderColor: colors.line, borderRadius: radii.md, borderWidth: 1, color: colors.ink, minHeight: 48, paddingHorizontal: 14 }} />
+          <TextInput placeholder="Contrasena temporal" value={staffPassword} onChangeText={setStaffPassword} secureTextEntry placeholderTextColor="#A59B8A" style={{ backgroundColor: colors.soft, borderColor: colors.line, borderRadius: radii.md, borderWidth: 1, color: colors.ink, minHeight: 48, paddingHorizontal: 14 }} />
+          <TextInput placeholder="Telefono" value={staffPhone} onChangeText={setStaffPhone} placeholderTextColor="#A59B8A" style={{ backgroundColor: colors.soft, borderColor: colors.line, borderRadius: radii.md, borderWidth: 1, color: colors.ink, minHeight: 48, paddingHorizontal: 14 }} />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <IconButton icon="shield-checkmark-outline" label="Admin" onPress={() => setStaffRole('admin')} tone={staffRole === 'admin' ? 'gold' : 'light'} />
+            <IconButton icon="person-outline" label="Vendedor" onPress={() => setStaffRole('seller')} tone={staffRole === 'seller' ? 'gold' : 'light'} />
+          </View>
+          {staffRole === 'seller' ? (
+            <View style={{ gap: 8 }}>
+              <Text selectable style={{ color: colors.muted, fontSize: 12, fontWeight: '800' }}>Sucursal del vendedor</Text>
+              {branches.map((item) => (
+                <IconButton key={item.id} icon="business-outline" label={item.name} onPress={() => setStaffBranchId(item.id)} tone={item.id === staffBranchId ? 'gold' : 'light'} />
+              ))}
+            </View>
+          ) : null}
+          <IconButton icon="person-add-outline" label="Crear perfil" onPress={createUser} tone="dark" />
+        </Card>
+      ) : null}
+      <Card style={{ gap: 12 }}>
+        <SectionTitle title="Preparado para Supabase" />
+        <Text selectable style={{ color: colors.muted, fontSize: 14, lineHeight: 21 }}>
+          La app ya usa Supabase para login, roles, sucursales, productos, ventas y movimientos.
+        </Text>
       </Card>
-      <View style={styles.list}>
-        {entries.filter((entry) => !('admin' in entry) || profile?.role === 'admin').map((entry) => (
-          <Pressable key={entry.title} onPress={() => router.push(entry.route as any)}>
-            <Card style={styles.row}>
-              <View style={styles.icon}><Ionicons name={entry.icon} size={22} color={colors.goldDark} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.title}>{entry.title}</Text>
-                <Text style={styles.subtitle}>{entry.subtitle}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={colors.muted} />
-            </Card>
-          </Pressable>
-        ))}
+      <IconButton icon="log-out-outline" label="Cerrar sesion" onPress={signOut} tone="danger" />
+      <View style={{ backgroundColor: colors.ink, borderRadius: 22, gap: 8, padding: 18 }}>
+        <Text selectable style={{ color: colors.goldBright, fontSize: 18, fontWeight: '900' }}>BD Buenísimo Joyería & Accesorios</Text>
+        <Text selectable style={{ color: colors.beige, fontSize: 13, lineHeight: 20 }}>
+          Control movil de stock, movimientos y ventas para una joyeria premium.
+        </Text>
       </View>
-      <Pressable onPress={logout} style={styles.logout}>
-        <Ionicons name="log-out-outline" size={21} color={colors.danger} />
-        <Text style={styles.logoutText}>Cerrar sesión</Text>
-      </Pressable>
-      <View style={styles.brand}><BrandMark compact /></View>
-    </Screen>
+    </ScrollView>
   );
 }
-
-const styles = StyleSheet.create({
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  avatar: { width: 56, height: 56, borderRadius: 20, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: colors.goldBright, fontSize: 18, fontWeight: '900' },
-  name: { color: colors.ink, fontSize: 17, fontWeight: '900' },
-  role: { color: colors.goldDark, fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginTop: 4 },
-  list: { gap: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13 },
-  icon: { width: 44, height: 44, borderRadius: 15, backgroundColor: colors.warningSoft, alignItems: 'center', justifyContent: 'center' },
-  title: { color: colors.ink, fontSize: 14, fontWeight: '900' },
-  subtitle: { color: colors.muted, fontSize: 10, marginTop: 3 },
-  logout: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 15 },
-  logoutText: { color: colors.danger, fontWeight: '800' },
-  brand: { alignItems: 'center', marginTop: 15, opacity: 0.65 },
-});
